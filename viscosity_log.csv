@@ -1,0 +1,4 @@
+run_id,timestamp,baseline_id,setup_name,mix_id,loaded_current_A,viscosity_index,power_W,temp_C,humidity_pct,notes
+1,2026-04-14 17:18:14,1,No impeller,Mix-A,2.1542,0.1505,236.97,24.4,56.5,
+2,2026-04-14 17:28:32,1,No impeller,Mix-A,2.1113,0.1276,232.24,24.1,57.2,
+3,2026-04-14 17:31:28,1,No impeller,Mix-A,2.1325,0.1389,234.58,24.2,57.2,
