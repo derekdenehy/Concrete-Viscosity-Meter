@@ -15,9 +15,9 @@ FAST_SAMPLES      = 100
 AVERAGE_SAMPLES   = 500
 BASELINE_DURATION = 10
 MEASURE_DURATION  = 15
-DESKTOP           = os.path.expanduser("~/Desktop")
-RUN_FILE          = os.path.join(DESKTOP, "viscosity_log.csv")
-BASELINE_FILE     = os.path.join(DESKTOP, "viscosity_baselines.csv")
+SCRIPT_DIR        = os.path.dirname(os.path.abspath(__file__))
+RUN_FILE          = os.path.join(SCRIPT_DIR, "viscosity_log.csv")
+BASELINE_FILE     = os.path.join(SCRIPT_DIR, "viscosity_baselines.csv")
 
 # ── LabJack ────────────────────────────────────────────────────────────────────
 handle = ljm.open(ljm.constants.dtT7, ljm.constants.ctUSB, "ANY")
@@ -128,9 +128,9 @@ def plot_run(times_data, currents_data, baseline_current, loaded,
     fig = plt.figure(figsize=(18, 7))
     fig.patch.set_facecolor('white')
     fig.suptitle(f"Setup: {setup_name}  |  Baseline: {baseline_current:.3f}A",
-                 fontsize=12, fontweight='bold', y=1.01)
+                 fontsize=12, fontweight='bold', y=0.98)
     gs = gridspec.GridSpec(2, 5, figure=fig, hspace=0.55, wspace=0.42,
-                           top=0.93, bottom=0.09, left=0.05, right=0.98,
+                           top=0.90, bottom=0.09, left=0.05, right=0.98,
                            height_ratios=[1.4, 1])
 
     # ── TOP: Current trace ──
@@ -337,7 +337,7 @@ def plot_run(times_data, currents_data, baseline_current, loaded,
             cell.set_facecolor('#F5F5F5')
     ax4.set_title("Run summary", fontsize=9)
 
-    save_path = os.path.join(DESKTOP,
+    save_path = os.path.join(SCRIPT_DIR,
         f"run_{run_id}_{mix_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png")
     plt.savefig(save_path, dpi=150, bbox_inches='tight')
     print(f"\n  Graph saved: {save_path}")
