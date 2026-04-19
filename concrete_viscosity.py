@@ -12,7 +12,7 @@ from collections import defaultdict
 SENSOR_RATIO      = 20
 VOLTAGE           = 110
 FAST_SAMPLES      = 100
-AVERAGE_SAMPLES   = 500
+AVERAGE_SAMPLES   = 200
 BASELINE_DURATION = 10
 MEASURE_DURATION  = 15
 SCRIPT_DIR        = os.path.dirname(os.path.abspath(__file__))
@@ -119,7 +119,7 @@ def average_current(duration, times_data=None, currents_data=None, start_time=No
 # ── Plotting ───────────────────────────────────────────────────────────────────
 def plot_run(times_data, currents_data, baseline_current, loaded,
              run_id, vi, mix_id, setup_name, baseline_id,
-             temp_c=None, humidity=None):
+             temp_c=None, humidity=None, timestamp=None):
 
     all_runs      = load_runs(baseline_id=baseline_id)
     all_runs_ever = load_runs()  # all runs across all baselines for env correlation
@@ -135,7 +135,12 @@ def plot_run(times_data, currents_data, baseline_current, loaded,
 
     # ── TOP: Current trace ──
     ax1 = fig.add_subplot(gs[0, :])
-    y_max = max(currents_data) * 1.35 if currents_data else 5
+    all_y = ([baseline_current, loaded] +
+             (currents_data if currents_data else []))
+    y_span = max(all_y) - min(all_y)
+    pad    = max(y_span * 0.4, 0.05)
+    y_min  = min(all_y) - pad
+    y_max  = max(all_y) + pad
 
     ax1.plot(times_data, currents_data, color='#1565C0', linewidth=1.5,
              alpha=0.9, label='Current (A)', zorder=5)
@@ -149,10 +154,16 @@ def plot_run(times_data, currents_data, baseline_current, loaded,
         ax1.axvspan(times_data[0], times_data[-1], alpha=0.08,
                     color='#2196F3', label='Measurement window')
 
+    if not times_data:
+        ax1.text(0.5, 0.5, "Raw trace data not available\n(reconstructed from saved metrics)",
+                 transform=ax1.transAxes, ha='center', va='center',
+                 fontsize=11, color='#888',
+                 bbox=dict(boxstyle='round,pad=0.5', facecolor='#F5F5F5',
+                           edgecolor='#ccc', alpha=0.9))
     ax1.set_xlabel("Time (s)", fontsize=11)
     ax1.set_ylabel("Current (A)", fontsize=11)
     ax1.set_title(f"Run #{run_id}  [{mix_id}]  —  Measurement", fontsize=12)
-    ax1.set_ylim(0, y_max)
+    ax1.set_ylim(y_min, y_max)
     if times_data:
         ax1.set_xlim(min(times_data) - 0.5, max(times_data) + 0.5)
     ax1.legend(fontsize=9, loc='lower right')
@@ -249,6 +260,11 @@ def plot_run(times_data, currents_data, baseline_current, loaded,
         if len(env_runs) >= 3:
             temps = [float(r["temp_C"]) for r in env_runs]
             vis   = [float(r["viscosity_index"]) for r in env_runs]
+            if temp_c is not None and not any(abs(float(r["temp_C"]) - temp_c) < 1e-6
+                                              and abs(float(r["viscosity_index"]) - vi) < 1e-6
+                                              for r in env_runs):
+                temps.append(temp_c)
+                vis.append(vi)
             z = np.polyfit(temps, vis, 1)
             p = np.poly1d(z)
             x_line = np.linspace(min(temps), max(temps), 50)
@@ -285,6 +301,11 @@ def plot_run(times_data, currents_data, baseline_current, loaded,
         if len(hum_runs) >= 3:
             hums = [float(r["humidity_pct"]) for r in hum_runs]
             vis  = [float(r["viscosity_index"]) for r in hum_runs]
+            if humidity is not None and not any(abs(float(r["humidity_pct"]) - humidity) < 1e-6
+                                                and abs(float(r["viscosity_index"]) - vi) < 1e-6
+                                                for r in hum_runs):
+                hums.append(humidity)
+                vis.append(vi)
             z = np.polyfit(hums, vis, 1)
             p = np.poly1d(z)
             x_line = np.linspace(min(hums), max(hums), 50)
@@ -310,7 +331,7 @@ def plot_run(times_data, currents_data, baseline_current, loaded,
     summary = [
         ["Run ID",          str(run_id)],
         ["Mix ID",          mix_id],
-        ["Timestamp",       datetime.now().strftime("%Y-%m-%d %H:%M")],
+        ["Timestamp",       (timestamp or datetime.now()).strftime("%Y-%m-%d %H:%M")],
         ["Temperature",     f"{temp_c} °C"],
         ["Humidity",        f"{humidity} %"],
         ["Baseline",        f"{baseline_current:.3f} A"],
@@ -335,10 +356,11 @@ def plot_run(times_data, currents_data, baseline_current, loaded,
             cell.set_text_props(color='#0D47A1', fontweight='bold')
         elif row % 2 == 0:
             cell.set_facecolor('#F5F5F5')
-    ax4.set_title("Run summary", fontsize=9)
+    ax4.set_title("Run summary", fontsize=9, pad=14)
 
+    ts_str = (timestamp or datetime.now()).strftime('%Y%m%d_%H%M%S')
     save_path = os.path.join(SCRIPT_DIR,
-        f"run_{run_id}_{mix_id}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.png")
+        f"run_{run_id}_{mix_id}_{ts_str}.png")
     plt.savefig(save_path, dpi=150, bbox_inches='tight')
     print(f"\n  Graph saved: {save_path}")
     plt.show()
@@ -481,6 +503,57 @@ def show_history(filter_mix=None, filter_baseline=None):
         print(f"  {mix:<15} {len(vals):>5} {np.mean(vals):>10.4f} {np.std(vals):>10.4f}")
     print(f"{'─'*55}\n")
 
+# ── Regenerate PNG ─────────────────────────────────────────────────────────────
+def regenerate_run_png():
+    runs = load_runs()
+    if not runs:
+        print("\n  No runs found.")
+        return
+
+    print(f"\n{'='*85}")
+    print(f"  {'Run':<5} {'Setup':<18} {'Mix':<12} {'Timestamp':<18} "
+          f"{'Loaded':>8} {'Visc.Idx':>10}")
+    print(f"{'='*85}")
+    for r in runs:
+        print(f"  {r['run_id']:<5} {r['setup_name']:<18} {r['mix_id']:<12} "
+              f"{r['timestamp'][:16]:<18} "
+              f"{float(r['loaded_current_A']):>7.3f}A "
+              f"{float(r['viscosity_index']):>10.4f}")
+
+    run_id_str = input("\n  Enter run ID to regenerate PNG: ").strip()
+    if not run_id_str.isdigit():
+        print("  Invalid run ID.")
+        return
+
+    target_id = int(run_id_str)
+    matching = [r for r in runs if int(r["run_id"]) == target_id]
+    if not matching:
+        print(f"  Run #{target_id} not found.")
+        return
+
+    run = matching[0]
+
+    baselines = load_baselines()
+    baseline = next((b for b in baselines
+                     if int(b["baseline_id"]) == int(run["baseline_id"])), None)
+    if not baseline:
+        print(f"  Baseline #{run['baseline_id']} not found.")
+        return
+
+    baseline_current = float(baseline["current_A"])
+    loaded           = float(run["loaded_current_A"])
+    vi               = float(run["viscosity_index"])
+    temp_c    = float(run["temp_C"]) if run.get("temp_C") and run["temp_C"] not in ("", "None") else None
+    humidity  = float(run["humidity_pct"]) if run.get("humidity_pct") and run["humidity_pct"] not in ("", "None") else None
+    timestamp = datetime.strptime(run["timestamp"], "%Y-%m-%d %H:%M:%S")
+
+    print(f"\n  Regenerating PNG for Run #{target_id} "
+          f"({run['mix_id']}, {run['timestamp'][:16]})...")
+
+    plot_run([], [], baseline_current, loaded,
+             target_id, vi, run["mix_id"], run["setup_name"],
+             int(run["baseline_id"]), temp_c, humidity, timestamp=timestamp)
+
 # ── Entry point ────────────────────────────────────────────────────────────────
 if __name__ == "__main__":
     print("\nCONCRETE VISCOSITY MEASUREMENT SYSTEM")
@@ -491,7 +564,8 @@ if __name__ == "__main__":
         print("  2. Manage baselines")
         print("  3. View all runs")
         print("  4. View runs by mix")
-        print("  5. Exit")
+        print("  5. Regenerate PNG for previous run")
+        print("  6. Exit")
         choice = input("\nSelect: ").strip()
         if choice == "1":
             run_test()
@@ -519,5 +593,7 @@ if __name__ == "__main__":
                 if sel.isdigit() and 0 < int(sel) <= len(known):
                     show_history(filter_mix=known[int(sel)-1])
         elif choice == "5":
+            regenerate_run_png()
+        elif choice == "6":
             ljm.close(handle)
             break
