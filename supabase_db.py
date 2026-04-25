@@ -90,25 +90,37 @@ def next_run_id():
 # ── Data helpers (same signatures as CSV versions) ──────────────────────────────
 
 def load_baselines():
-    res = (get_client().table("baselines")
-           .select("*")
-           .order("baseline_id")
-           .execute())
-    return [_to_baseline_dict(r) for r in res.data]
+    try:
+        res = (get_client().table("baselines")
+               .select("*")
+               .order("baseline_id")
+               .execute())
+        return [_to_baseline_dict(r) for r in res.data]
+    except Exception as e:
+        print(f"Supabase load_baselines failed: {e}")
+        return []
 
 
 def load_runs(baseline_id=None, mix_id=None):
-    q = get_client().table("runs").select("*").order("run_id")
-    if baseline_id is not None:
-        q = q.eq("baseline_id", int(baseline_id))
-    if mix_id is not None:
-        q = q.eq("mix_id", mix_id)
-    return [_to_run_dict(r) for r in q.execute().data]
+    try:
+        q = get_client().table("runs").select("*").order("run_id")
+        if baseline_id is not None:
+            q = q.eq("baseline_id", int(baseline_id))
+        if mix_id is not None:
+            q = q.eq("mix_id", mix_id)
+        return [_to_run_dict(r) for r in q.execute().data]
+    except Exception as e:
+        print(f"Supabase load_runs failed: {e}")
+        return []
 
 
 def get_known_mixes():
-    res = get_client().table("runs").select("mix_id").execute()
-    return sorted({r["mix_id"] for r in res.data if r.get("mix_id")})
+    try:
+        res = get_client().table("runs").select("mix_id").execute()
+        return sorted({r["mix_id"] for r in res.data if r.get("mix_id")})
+    except Exception as e:
+        print(f"Supabase get_known_mixes failed: {e}")
+        return []
 
 
 def save_baseline(setup_name, current_a, rpm, notes=""):
@@ -129,13 +141,16 @@ def delete_run(run_id):
 
 
 def upload_chart(local_path, filename):
-    with open(local_path, "rb") as f:
-        get_client().storage.from_("run-charts").upload(
-            path=filename,
-            file=f,
-            file_options={"content-type": "image/png", "upsert": "true"},
-        )
-    print(f"Chart uploaded to Supabase Storage: {filename}")
+    try:
+        with open(local_path, "rb") as f:
+            get_client().storage.from_("run-charts").upload(
+                path=filename,
+                file=f,
+                file_options={"content-type": "image/png", "upsert": "true"},
+            )
+        print(f"Chart uploaded to Supabase Storage: {filename}")
+    except Exception as e:
+        print(f"Supabase upload_chart failed: {e}")
 
 
 def save_run(run_id, baseline_id, setup_name, mix_id, loaded, baseline_current,

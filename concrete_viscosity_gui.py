@@ -419,6 +419,26 @@ class ViscosityApp:
         self._apply_styles()
         self._build_ui()
         self._refresh_baseline_display()
+        self._start_live_monitor()
+
+    # ── Live monitor ───────────────────────────────────────────────────────────
+    def _start_live_monitor(self):
+        if not LABJACK_CONNECTED:
+            self.current_label.config(text="No T7 connected")
+            return
+
+        def monitor():
+            while True:
+                if self.state == "IDLE" or self.state == "COMPLETE":
+                    try:
+                        val = get_current()
+                        self.root.after(0, lambda v=val: self.current_label.config(
+                            text=f"{v:.3f}  A"))
+                    except Exception:
+                        pass
+                time.sleep(0.3)
+
+        threading.Thread(target=monitor, daemon=True).start()
 
     # ── Styles ─────────────────────────────────────────────────────────────────
     def _apply_styles(self):
@@ -442,11 +462,6 @@ class ViscosityApp:
             tk.Label(header, text="Demo mode — LabJack not connected",
                      font=("Helvetica", 9, "italic"),
                      bg="#1565C0", fg="#FFCC80").pack()
-        storage_text = "Cloud storage: Supabase" if _USING_SUPABASE else "Storage: local CSV files"
-        storage_color = "#A5D6A7" if _USING_SUPABASE else "#FFCC80"
-        tk.Label(header, text=storage_text,
-                 font=("Helvetica", 9, "italic"),
-                 bg="#1565C0", fg=storage_color).pack()
 
         # Notebook
         self.notebook = ttk.Notebook(self.root)
@@ -572,12 +587,12 @@ class ViscosityApp:
             padx=32, pady=12,
             command=self._on_action,
         )
-        self.action_btn.pack(side="left")
+        self.action_btn.pack(anchor="center")
 
         self.status_label = ttk.Label(
             btn_frame, text="Fill in the form above and click Start Run.",
             font=("Helvetica", 10), foreground="#555", wraplength=400)
-        self.status_label.pack(side="left", padx=16)
+        self.status_label.pack(anchor="center", pady=(6, 0))
 
         # ── Live reading ──────────────────────────────────────────────────────
         lf = ttk.LabelFrame(parent, text="Live Reading", padding=10)
@@ -944,7 +959,10 @@ class ViscosityApp:
         self.root.after(100, self._poll_queue)
 
     def _begin_run_measurement(self):
-        self.run_id        = _sdb.next_run_id() if _USING_SUPABASE else next_id(RUN_FILE)
+        try:
+            self.run_id = _sdb.next_run_id() if _USING_SUPABASE else next_id(RUN_FILE)
+        except Exception:
+            self.run_id = next_id(RUN_FILE)
         self.times_data    = []
         self.currents_data = []
         self.start_time    = time.time()
